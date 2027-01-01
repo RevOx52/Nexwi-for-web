@@ -292,15 +292,17 @@ export default function App() {
   );
   const [user, setUser] = useState<User | null>(null);
   const [showAuth, setShowAuth] = useState(false);
-
-  const [authStep, setAuthStep] = useState<"email" | "code" | "profile">(
-    "email"
+  const [sessionChecking, setSessionChecking] = useState(
+    () => Boolean(localStorage.getItem("revox_token"))
   );
+
+  const [authStep, setAuthStep] = useState<"email" | "code" | "password" | "profile">("email");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
+  const [passwordMode, setPasswordMode] = useState<"login" | "create">("create");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
-  const [username, setUsername] = useState("");
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -930,6 +932,9 @@ export default function App() {
     setAuthStep("email");
     setEmail("");
     setCode("");
+    setPassword("");
+    setPasswordMode("create");
+    setSessionChecking(false);
   }
 
   async function sendCode(e: FormEvent) {
@@ -966,24 +971,84 @@ export default function App() {
       const result = await request<{
         success: boolean;
         exists: boolean;
-        needsRegistration?: boolean;
-        token?: string;
-        user?: User;
+        hasPassword: boolean;
+        needsPassword: boolean;
+        needsProfile: boolean;
       }>("/api/auth/verify", undefined, {
-        email: email.trim(),
+        email: email.trim().toLowerCase(),
         code: code.trim()
       });
 
-      if (result.exists && result.token && result.user) {
-        saveSession(result.token, result.user);
-      } else if (result.needsRegistration) {
-        setAuthStep("profile");
-        setNotice("Email подтверждён. Теперь создайте профиль.");
-      } else {
-        setError("Не удалось подтвердить email.");
+      if (!result.success) {
+        throw new Error("Не удалось подтвердить email.");
       }
+
+      setPassword("");
+      setPasswordMode(result.hasPassword ? "login" : "create");
+      setAuthStep("password");
+      setNotice(
+        result.hasPassword
+          ? "Email подтверждён. Введите пароль аккаунта."
+          : "Email подтверждён. Теперь создайте пароль."
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Ошибка проверки кода.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function submitPassword(e: FormEvent) {
+    e.preventDefault();
+    setError("");
+    setNotice("");
+
+    if (password.length < 8) {
+      setError("Пароль должен содержать минимум 8 символов.");
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      if (passwordMode === "login") {
+        const result = await request<{
+          success: boolean;
+          token: string;
+          user: User;
+        }>("/api/auth/login", undefined, {
+          email: email.trim().toLowerCase(),
+          password
+        });
+
+        saveSession(result.token, result.user);
+        return;
+      }
+
+      const result = await request<{
+        success: boolean;
+        needsProfile: boolean;
+        token?: string;
+        user?: User;
+      }>("/api/auth/set-password", undefined, {
+        email: email.trim().toLowerCase(),
+        password
+      });
+
+      if (result.needsProfile) {
+        setAuthStep("profile");
+        setNotice("Пароль создан. Заполните данные профиля.");
+        return;
+      }
+
+      if (result.token && result.user) {
+        saveSession(result.token, result.user);
+        return;
+      }
+
+      throw new Error("Сервер не завершил установку пароля.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Не удалось обработать пароль.");
     } finally {
       setLoading(false);
     }
@@ -1000,10 +1065,9 @@ export default function App() {
         token: string;
         user: User;
       }>("/api/auth/complete-registration", undefined, {
-        email: email.trim(),
+        email: email.trim().toLowerCase(),
         firstName: firstName.trim(),
-        lastName: lastName.trim(),
-        username: username.trim()
+        lastName: lastName.trim()
       });
 
       saveSession(result.token, result.user);
@@ -1142,6 +1206,8 @@ export default function App() {
         await loadChats(token);
       } catch {
         if (!cancelled) logout();
+      } finally {
+        if (!cancelled) setSessionChecking(false);
       }
     }
 
@@ -1608,6 +1674,17 @@ export default function App() {
     chatName(chat).toLowerCase().includes(search.toLowerCase())
   );
 
+  // Пока проверяем сохранённую сессию, не показываем пустой интерфейс.
+  if (token && sessionChecking) {
+    return (
+      <main className="nexwi-session-loading">
+        <div className="nexwi-session-mark">N</div>
+        <div className="nexwi-session-spinner" />
+        <p>Подключаем NEXWI…</p>
+      </main>
+    );
+  }
+
   // Публичная стартовая страница NEXWI.
   if (!token && !showAuth) {
     return (
@@ -1693,17 +1770,23 @@ export default function App() {
           </div>
 
           <h1>
-            {authStep === "email" ? "Добро пожаловать" :
-              authStep === "code" ? "Проверьте почту" :
-                "Создайте профиль"}
+            {authStep === "email" ? "Вход в NEXWI" :
+              authStep === "code" ? "Подтвердите email" :
+                authStep === "password"
+                  ? (passwordMode === "login" ? "Введите пароль" : "Создайте пароль")
+                  : "Ваш профиль"}
           </h1>
 
           <p className="auth-description">
             {authStep === "email"
-              ? "Введите email, чтобы войти или зарегистрироваться."
+              ? "Введите email для входа или создания аккаунта."
               : authStep === "code"
-                ? `Мы отправили код подтверждения на ${email}.`
-                : "Осталось заполнить несколько данных."}
+                ? `Код отправлен на ${email}.`
+                : authStep === "password"
+                  ? (passwordMode === "login"
+                    ? "Введите пароль, чтобы войти в аккаунт."
+                    : "Придумайте пароль длиной не менее 8 символов.")
+                  : "Укажите имя, которое увидят ваши собеседники."}
           </p>
 
           {error && <div className="alert error">{error}</div>}
@@ -1752,6 +1835,54 @@ export default function App() {
             </form>
           )}
 
+          {authStep === "password" && (
+            <form onSubmit={submitPassword} className="auth-form">
+              <label>{passwordMode === "login" ? "Пароль аккаунта" : "Новый пароль"}</label>
+              <input
+                type="password"
+                value={password}
+                onChange={e => setPassword(e.target.value)}
+                placeholder="Минимум 8 символов"
+                autoComplete={passwordMode === "login" ? "current-password" : "new-password"}
+                minLength={8}
+                maxLength={200}
+                required
+              />
+              <button className="primary-button" disabled={loading || password.length < 8}>
+                {loading
+                  ? <LoaderCircle className="spin" />
+                  : <>{passwordMode === "login" ? "Войти" : "Создать пароль"} <ArrowRight size={17} /></>}
+              </button>
+              {passwordMode === "login" && (
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => {
+                    setPasswordMode("create");
+                    setPassword("");
+                    setError("");
+                    setNotice("Можно установить новый пароль для этого аккаунта.");
+                  }}
+                >
+                  Установить новый пароль
+                </button>
+              )}
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => {
+                  setAuthStep("email");
+                  setPassword("");
+                  setCode("");
+                  setError("");
+                  setNotice("");
+                }}
+              >
+                Начать заново
+              </button>
+            </form>
+          )}
+
           {authStep === "profile" && (
             <form onSubmit={completeRegistration} className="auth-form">
               <label>Имя *</label>
@@ -1768,13 +1899,6 @@ export default function App() {
                 onChange={e => setLastName(e.target.value)}
                 placeholder="Необязательно"
                 maxLength={80}
-              />
-              <label>Имя пользователя</label>
-              <input
-                value={username}
-                onChange={e => setUsername(e.target.value)}
-                placeholder="username"
-                maxLength={40}
               />
               <button className="primary-button" disabled={loading || !firstName.trim()}>
                 {loading ? <LoaderCircle className="spin" /> : <>Создать аккаунт <ArrowRight size={17} /></>}

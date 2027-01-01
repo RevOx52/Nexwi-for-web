@@ -6,7 +6,8 @@ import {
   Search, Plus, MessageCircle, Users, Settings, UserRound, PhoneOff,
   Send, Paperclip, MoreHorizontal, Phone, Video,
   Check, CheckCheck, ArrowLeft, LogOut, Mail, LockKeyhole, Play, Pause,
-  ArrowRight, X, LoaderCircle, RefreshCw, Mic, MicOff, VideoOff
+  ArrowRight, X, LoaderCircle, RefreshCw, Mic, MicOff, VideoOff,
+  Download, ShieldCheck, MonitorSmartphone
 } from "lucide-react";
 
 const API = "https://revox-yuyn.onrender.com";
@@ -290,6 +291,7 @@ export default function App() {
     () => localStorage.getItem("revox_token") || ""
   );
   const [user, setUser] = useState<User | null>(null);
+  const [showAuth, setShowAuth] = useState(false);
 
   const [authStep, setAuthStep] = useState<"email" | "code" | "profile">(
     "email"
@@ -1606,6 +1608,79 @@ export default function App() {
     chatName(chat).toLowerCase().includes(search.toLowerCase())
   );
 
+  // Публичная стартовая страница NEXWI.
+  if (!token && !showAuth) {
+    return (
+      <main className="nexwi-landing">
+        <header className="nexwi-topbar">
+          <a className="nexwi-brand" href="/" aria-label="NEXWI — главная">
+            <span className="nexwi-brand-mark">N</span>
+            <span>NEXWI</span>
+          </a>
+          <button className="nexwi-login-link" onClick={() => setShowAuth(true)}>
+            Войти <ArrowRight size={16} />
+          </button>
+        </header>
+
+        <section className="nexwi-hero">
+          <div className="nexwi-eyebrow"><span /> NEXWI MESSENGER</div>
+          <h1>Общение.<br /><span>Без лишнего.</span></h1>
+          <p className="nexwi-lead">
+            Сообщения, звонки и ваши контакты в одном пространстве.
+            Быстрое и понятное общение на Android и в браузере.
+          </p>
+
+          <div className="nexwi-actions">
+            <a
+              className="nexwi-download"
+              href="https://github.com/RevOx52/Nexwi-for-Android/releases/latest/download/app-release.apk"
+            >
+              <Download size={19} />
+              <span>
+                <strong>Скачать для Android</strong>
+                <small>APK · последняя версия</small>
+              </span>
+            </a>
+
+            <button className="nexwi-web" onClick={() => setShowAuth(true)}>
+              Открыть веб-версию <ArrowRight size={17} />
+            </button>
+          </div>
+
+          <div className="nexwi-platform-note">
+            <ShieldCheck size={15} />
+            Единый интерфейс для повседневного общения
+          </div>
+        </section>
+
+        <section className="nexwi-features" aria-label="Возможности NEXWI">
+          <article className="nexwi-feature">
+            <div className="nexwi-feature-icon"><MessageCircle size={21} /></div>
+            <h2>Сообщения</h2>
+            <p>Личные диалоги и удобная история переписки.</p>
+          </article>
+
+          <article className="nexwi-feature">
+            <div className="nexwi-feature-icon"><Phone size={21} /></div>
+            <h2>Звонки</h2>
+            <p>Голосовая и видеосвязь прямо в мессенджере.</p>
+          </article>
+
+          <article className="nexwi-feature">
+            <div className="nexwi-feature-icon"><MonitorSmartphone size={21} /></div>
+            <h2>Ваши устройства</h2>
+            <p>Используйте NEXWI на Android и в браузере.</p>
+          </article>
+        </section>
+
+        <footer className="nexwi-footer">
+          <span>NEXWI INDUSTRIES</span>
+          <span>NEXWI Messenger</span>
+        </footer>
+      </main>
+    );
+  }
+
   // Экран авторизации.
   if (!token) {
     return (
@@ -1708,7 +1783,20 @@ export default function App() {
           )}
 
           <div className="auth-footer">
-            Защищённое подключение RevOx
+            Защищённое подключение NEXWI
+            {authStep === "email" && (
+              <button
+                type="button"
+                className="text-button nexwi-back-home"
+                onClick={() => {
+                  setError("");
+                  setNotice("");
+                  setShowAuth(false);
+                }}
+              >
+                Вернуться на главную
+              </button>
+            )}
           </div>
         </div>
       </main>
